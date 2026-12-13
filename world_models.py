@@ -321,6 +321,7 @@ class WorldModel(nn.Module):
         self.dynamics_loss_coef = config.loss_coefs.dynamics
         self.representation_loss_coef = config.loss_coefs.representation
         self.grad_norm_clip = config.grad_norm_clip
+        self.grad_scale = config.grad_scale
 
         self.encoder = EncoderBN(config)
         self.storm_transformer = StochasticTransformerKVCache(config)
@@ -449,7 +450,10 @@ class WorldModel(nn.Module):
             self.dynamics_loss_coef * dynamics_loss + self.representation_loss_coef * representation_loss)
 
         # gradient descent
+        total_loss *= self.grad_scale
         total_loss.backward()
+        for param in self.parameters():
+            param.grad /= self.grad_scale
         torch.nn.utils.clip_grad_norm_(self.parameters(), max_norm = self.grad_norm_clip)
         self.optimizer.step()
         self.optimizer.zero_grad(set_to_none = True)

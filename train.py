@@ -28,7 +28,7 @@ def build_world_model(config):
     config_w.reward = config.models.reward
     config_w.latent = config.models.latent
     config_w.action_dim = config.action_dim
-    return WorldModel(config_w)
+    return torch.compile(WorldModel(config_w))
 
 def build_agent(config):
     config_a = config.models.agent
@@ -36,7 +36,7 @@ def build_agent(config):
         config.models.world.transformer.hidden_dim)
     config_a.reward = config.models.reward
     config_a.action_dim = config.action_dim
-    return ActorCriticAgent(config_a)
+    return torch.compile(ActorCriticAgent(config_a))
 
 import warnings
 warnings.filterwarnings('ignore')

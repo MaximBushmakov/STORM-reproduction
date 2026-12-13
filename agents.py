@@ -65,9 +65,9 @@ class ActorCriticAgent(nn.Module):
 
         self.param_decay = config.param_decay
         self.grad_norm_clip = config.grad_norm_clip
+        self.grad_scale = config.grad_scale
 
         self.optimizer = torch.optim.Adam(self.parameters(), lr = config.lr, eps = config.adam_eps)
-        self.scaler = torch.amp.GradScaler()
         
 
     @torch.no_grad()
@@ -135,6 +135,10 @@ class ActorCriticAgent(nn.Module):
         loss = policy_loss + value_loss + slow_value_regularization_loss - self.entropy * entropy_loss
 
         # gradient descent
+        loss *= self.grad_scale
+        loss.backward()
+        for param in self.parameters():
+            param.grad /= self.grad_scale
         torch.nn.utils.clip_grad_norm_(self.parameters(), max_norm = self.grad_norm_clip)
         self.optimizer.step()
         self.optimizer.zero_grad(set_to_none = True)

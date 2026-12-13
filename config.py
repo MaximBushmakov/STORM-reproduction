@@ -8,7 +8,7 @@ class config:
     env_name = 'ALE/ChopperCommand-v5'
     # action_dim = 18
     image_size = 64
-    device = 'tpu'
+    device = 'cuda'
     dtype = torch.bfloat16
 
     class train:
@@ -59,6 +59,7 @@ class config:
                 layer_norm_eps = 1e-6
             lr = 1e-4
             grad_norm_clip = 1e3
+            grad_scale = 1024
 
         class agent:
             num_layers = 2
@@ -74,3 +75,4 @@ class config:
             adam_eps = 1e-5
             param_decay = 0.98
             grad_norm_clip = 1e2
+            grad_scale = 1024
