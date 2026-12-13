@@ -65,7 +65,7 @@ class config:
             hidden_dim = 512
             # feat_dim = latent.size + action_dim
             class coefs:
-                dicount = 0.985
+                discount = 0.985
                 eligibity = 0.95
                 entropy = 3E-4
             ema_decay = 0.99

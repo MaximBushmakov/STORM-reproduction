@@ -6,7 +6,7 @@ from einops import rearrange, repeat
 from einops.layers.torch import Rearrange
 import copy
 
-from sub_models.functions_losses import SymLogTwoHotLoss
+from symlog_loss import SymLogTwoHotLoss
 from utils import EMAScalar
 
 
@@ -38,7 +38,7 @@ class ActorCriticAgent(nn.Module):
             ]
         self.actor = nn.Sequential(
             *actor,
-            nn.Linear(hidden_dim, action_dim)
+            nn.Linear(hidden_dim, config.action_dim)
         )
 
         critic = [

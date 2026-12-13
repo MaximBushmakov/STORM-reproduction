@@ -32,7 +32,8 @@ def build_world_model(config):
 
 def build_agent(config):
     config_a = config.models.agent
-    config_a.feat_dim = config.latent.dim * config.latent.num + config_w.transformer.hidden_dim
+    config_a.feat_dim = (config.models.latent.dim * config.models.latent.num +
+        config.models.world.transformer.hidden_dim)
     config_a.reward = config.models.reward
     config_a.action_dim = config.action_dim
     return ActorCriticAgent(config_a)
@@ -46,10 +47,10 @@ warnings.filterwarnings('ignore')
 torch.set_default_device(config.device)
 torch.set_default_dtype(config.dtype)
 
-os.makedirs(f"logs/{run_id}", exist_ok=True)
+os.makedirs(f"logs/{config.run_id}", exist_ok=True)
 logger = Logger(path=f"logs/{config.run_id}/")
 
-env = env_wrapper.make_env(config)
+env = make_env(config)
 config.action_dim = env.action_space.n
 
 world_model = build_world_model(config)
@@ -61,7 +62,7 @@ replay_buffer = ReplayBuffer(
     device = config.device)
 
 os.makedirs(f"checkpoints/", exist_ok=True)
-os.makedirs(f"checkpoints/{run_id}", exist_ok=True)
+os.makedirs(f"checkpoints/{config.run_id}", exist_ok=True)
 
 # collect initial trajectories
 current_obs, current_info = env.reset()
@@ -87,11 +88,11 @@ for total_steps in tqdm.trange(config.train.warmup_steps, config.train.max_steps
         agent.eval()
         with torch.no_grad():
             context_latent = world_model.encode_obs(torch.cat(list(context_obs), dim = 1))
-            model_context_action = torch.Tensor(np.stack(list(context_action), axis = 1)).to(config.device)
+            model_context_action = torch.Tensor(np.stack(list(context_action), axis = 1))
             prior_flattened_sample, last_dist_feat = world_model.calc_last_dist_feat(context_latent, model_context_action)
             action = agent.sample_as_env_action(torch.cat([prior_flattened_sample, last_dist_feat], dim = -1))
 
-    context_obs.append(rearrange(torch.Tensor(current_obs).to(config.device), "B H W C -> B 1 C H W") / 255)
+    context_obs.append(rearrange(torch.Tensor(current_obs), "H W C -> 1 C H W") / 255)
     context_action.append(action)
         
     obs, reward, done, truncated, info = env.step(action)

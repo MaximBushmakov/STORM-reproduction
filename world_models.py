@@ -30,10 +30,10 @@ class AttentionBlockKVCache(nn.Module):
     def __init__(self, feat_dim, hidden_dim, num_heads, dropout):
         super().__init__()
         self.mha = nn.MultiheadAttention(embed_dim = feat_dim, num_heads = num_heads, dropout = dropout, bias = False, batch_first = True)
-        self.pos_ffn = PositionwiseFeedForward(feat_dim, hidden_dim, dropout = dropout)
+        self.pos_ffn = self.PositionwiseFeedForward(feat_dim, hidden_dim, dropout = dropout, layer_norm_eps=layer_norm_eps)
 
     def forward(self, q):
-        output, attn = self.mha(q, q, q, is_causal = True, need_weights = False)
+        output, attn = self.mha(q, q, q, attn_mask = nn.Transformer.generate_square_subsequent_mask(hidden_dim), is_causal = True, need_weights = False)
         output = self.pos_ffn(output)
         return output, attn
     
@@ -90,14 +90,15 @@ class StochasticTransformerKVCache(nn.Module):
         )
 
         config = config.transformer
-        self.position_encoding = PositionalEncoding1D(max_length = config.max_length, embed_dim = hidden_dim)
+        self.position_encoding = self.PositionalEncoding1D(max_length = config.max_length, embed_dim = hidden_dim)
         self.layer_stack = nn.ModuleList([
-            AttentionBlockKVCache(feat_dim = hidden_dim, hidden_dim = hidden_dim * 2, num_heads = config.num_heads, dropout = config.dropout)
+            AttentionBlockKVCache(feat_dim = hidden_dim, hidden_dim = hidden_dim * 2, num_heads = config.num_heads,
+                dropout = config.dropout, layer_norm_eps = config.layer_norm_eps)
             for _ in range(config.num_layers)
         ])
         self.layer_norm = nn.LayerNorm(hidden_dim, eps=config.layer_norm_eps)
     
-    def forward(self, samples, action, mask):
+    def forward(self, samples, action):
         action = F.one_hot(action.long(), self.action_dim).float()
         feats = self.stem(torch.cat([samples, action], dim=-1))
         feats = self.position_encoding(feats)
@@ -210,7 +211,7 @@ class DistHead(nn.Module):
         self.latent_num = config.latent.num
         self.mixing_ratio = config.noise_ratio
         self.post_head = nn.Linear(config.out_size, config.latent.size)
-        self.prior_head = nn.Linear(config.hidden_dim, config.latent.size)
+        self.prior_head = nn.Linear(config.transformer.hidden_dim, config.latent.size)
 
     # uniform noise mixing
     def unimix(self, logits):
@@ -305,13 +306,13 @@ class WorldModel(nn.Module):
         config.out_dim = config.in_dim // (2 ** config.stem_iterations)
         out_dim = config.out_dim
 
-        config.out_channels = config.stem_channels_dim // (2 ** (config.stem_iterations - 1))
+        config.out_channels = config.stem_channels * (2 ** (config.stem_iterations - 1))
         out_channels = config.out_channels
 
         config.out_size = out_channels * out_dim * out_dim
         config.latent.size = config.latent.dim * config.latent.num
 
-        self.latent_size = config.config.latent.size
+        self.latent_size = config.latent.size
         self.hidden_dim = config.transformer.hidden_dim
 
         self.dynamics_loss_coef = config.loss_coefs.dynamics
@@ -346,9 +347,7 @@ class WorldModel(nn.Module):
         return flattened_sample
 
     def calc_last_dist_feat(self, latent, action):
-        batch_size, batch_length = latent.shape[:2]
-        temporal_mask = torch.tril(torch.ones((1, batch_length, batch_length)), diagonal = -1).bool()
-        dist_feat = self.storm_transformer(latent, action, temporal_mask)
+        dist_feat = self.storm_transformer(latent, action)
         last_dist_feat = dist_feat[:, -1:]
         prior_logits = self.dist_head.forward_prior(last_dist_feat)
         prior_sample = self.straight_throught_gradient(prior_logits)
@@ -417,20 +416,18 @@ class WorldModel(nn.Module):
 
     def update(self, obs, action, reward, termination, logger=None):
         self.train()
-        batch_size, batch_length = obs.shape[:2]
 
         # encoding
         embedding = self.encoder(obs)
         post_logits = self.dist_head.forward_post(embedding)
-        sample = self.straight_throught_gradient(post_logits, sample_mode = "random_sample")
+        sample = self.straight_throught_gradient(post_logits)
         flattened_sample = rearrange(sample, "B L K C -> B L (K C)")
 
         # decoding image
         obs_hat = self.image_decoder(flattened_sample)
 
         # transformer
-        temporal_mask = (1 - torch.triu(torch.ones((1, batch_length, batch_length)), diagonal = 1)).bool()
-        dist_feat = self.storm_transformer(flattened_sample, action, temporal_mask)
+        dist_feat = self.storm_transformer(flattened_sample, action)
         prior_logits = self.dist_head.forward_prior(dist_feat)
         # decoding reward and termination with dist_feat
         reward_hat = self.reward_decoder(dist_feat)
