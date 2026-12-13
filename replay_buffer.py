@@ -21,6 +21,9 @@ class ReplayBuffer():
                 ('reward', torch.float32),
                 ('termination', torch.bool))
             }
+        
+    def __len__(self):
+        return self.length
 
     @torch.no_grad()
     def sample(self, batch_size, length):

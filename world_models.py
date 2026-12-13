@@ -280,9 +280,9 @@ class MSELoss(nn.Module):
         super().__init__()
 
     def forward(self, obs_hat, obs):
-        loss = torch.square(obs_hat - obs)
+        loss = torch.square(obs_hat.to(torch.float32) - obs.to(torch.float32))
         loss = reduce(loss, "B L C H W -> B L", "sum")
-        return loss.mean()
+        return loss.mean().to(obs.dtype)
 
 
 class CategoricalKLDivLossWithFreeBits(nn.Module):
@@ -335,7 +335,7 @@ class WorldModel(nn.Module):
         self.bce_with_logits_loss_func = nn.BCEWithLogitsLoss()
         self.symlog_twohot_loss_func = SymLogTwoHotLoss(config.reward)
         self.categorical_kl_div_loss = CategoricalKLDivLossWithFreeBits(config)
-        self.optimizer = torch.optim.Adam(self.parameters(), lr = config.lr)
+        self.optimizer = torch.optim.Adam(self.parameters(), lr = config.lr, eps = config.adam_eps)
     
     def straight_throught_gradient(self, logits):
         dist = OneHotCategorical(logits = logits, validate_args = False)
@@ -452,8 +452,12 @@ class WorldModel(nn.Module):
         # gradient descent
         total_loss *= self.grad_scale
         total_loss.backward()
+        total_loss /= self.grad_scale
         for param in self.parameters():
-            param.grad /= self.grad_scale
+            if (param.grad != None):
+                param.grad /= self.grad_scale
+                if (torch.isnan(param.grad).any() or torch.isinf(param.grad).any()):
+                    param.grad = None
         torch.nn.utils.clip_grad_norm_(self.parameters(), max_norm = self.grad_norm_clip)
         self.optimizer.step()
         self.optimizer.zero_grad(set_to_none = True)

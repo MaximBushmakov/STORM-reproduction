@@ -137,8 +137,12 @@ class ActorCriticAgent(nn.Module):
         # gradient descent
         loss *= self.grad_scale
         loss.backward()
+        loss /= self.grad_scale
         for param in self.parameters():
-            param.grad /= self.grad_scale
+            if (param.grad != None):
+                param.grad /= self.grad_scale
+                if (torch.isnan(param.grad).any() or torch.isinf(param.grad).any()):
+                    param.grad = None
         torch.nn.utils.clip_grad_norm_(self.parameters(), max_norm = self.grad_norm_clip)
         self.optimizer.step()
         self.optimizer.zero_grad(set_to_none = True)

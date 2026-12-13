@@ -26,7 +26,7 @@ class config:
         save_every_steps = 2500
     
     class test:
-        num_episodes = 20
+        num_episodes = 1
 
     class models:
         class reward:
@@ -58,8 +58,9 @@ class config:
                 dropout = 0.1
                 layer_norm_eps = 1e-6
             lr = 1e-4
-            grad_norm_clip = 1e3
-            grad_scale = 1024
+            adam_eps = 1e-5
+            grad_norm_clip = 1e2
+            grad_scale = 1e1
 
         class agent:
             num_layers = 2
@@ -75,4 +76,4 @@ class config:
             adam_eps = 1e-5
             param_decay = 0.98
             grad_norm_clip = 1e2
-            grad_scale = 1024
+            grad_scale = 1e2

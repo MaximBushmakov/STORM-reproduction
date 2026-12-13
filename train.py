@@ -41,8 +41,8 @@ def build_agent(config):
 import warnings
 warnings.filterwarnings('ignore')
 
-# torch.backends.cuda.matmul.allow_tf32 = True
-# torch.backends.cudnn.allow_tf32 = True
+torch.backends.cuda.matmul.allow_tf32 = True
+torch.backends.cudnn.allow_tf32 = True
 
 torch.set_default_device(config.device)
 torch.set_default_dtype(config.dtype)
