@@ -1,4 +1,8 @@
+import torch
+import gymnasium
+import ale_py
 import os
+from tqdm import tqdm
 from glob import glob
 from config import config
 
@@ -31,6 +35,9 @@ torch.backends.cudnn.allow_tf32 = True
 
 torch.set_default_device(config.device)
 torch.set_default_dtype(config.dtype)
+
+env = make_env(config)
+config.action_dim = env.action_space.n
 
 world_model = build_world_model(config)
 agent = build_agent(config)
