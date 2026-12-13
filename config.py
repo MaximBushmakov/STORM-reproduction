@@ -9,7 +9,7 @@ class config:
     # action_dim = 18
     image_size = 64
     device = 'cuda'
-    dtype = torch.bfloat16
+    dtype = torch.float16
 
     class train:
         warmup_steps = 1024
