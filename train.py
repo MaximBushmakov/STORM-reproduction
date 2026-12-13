@@ -107,6 +107,7 @@ for total_steps in tqdm.trange(config.train.warmup_steps, config.train.max_steps
         logger.log(f"sample/{config.env_name}_episode_steps", current_info["episode_frame_number"] // 4)  # framskip=4
         logger.log("replay_buffer/length", len(replay_buffer))
         sum_reward = 0
+        current_obs, current_info = env.reset()
         context_obs.clear()
         context_action.clear()
     

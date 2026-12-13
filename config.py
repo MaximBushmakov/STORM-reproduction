@@ -26,7 +26,7 @@ class config:
         save_every_steps = 2500
     
     class test:
-        num_episodes = 1
+        num_episodes = 20
 
     class models:
         class reward:

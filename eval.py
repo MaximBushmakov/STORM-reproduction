@@ -2,8 +2,11 @@ import torch
 import gymnasium
 import ale_py
 import os
+from collections import deque
 from tqdm import tqdm
 from glob import glob
+import numpy as np
+from einops import rearrange
 from config import config
 
 from env_wrapper import make_env
@@ -26,6 +29,7 @@ def build_agent(config):
         config.models.world.transformer.hidden_dim)
     config_a.reward = config.models.reward
     config_a.action_dim = config.action_dim
+    return torch.compile(ActorCriticAgent(config_a))
 
 import warnings
 warnings.filterwarnings('ignore')
@@ -72,7 +76,7 @@ for step in tqdm(steps):
                 prior_flattened_sample, last_dist_feat = world_model.calc_last_dist_feat(context_latent, model_context_action)
                 action = agent.sample_as_env_action(torch.cat([prior_flattened_sample, last_dist_feat], dim = -1))
 
-        context_obs.append(rearrange(torch.tensor(current_obs).to(config.device), "H W C -> 1 1 C H W") / 255)
+        context_obs.append(rearrange(torch.tensor(obs).to(config.device), "H W C -> 1 1 C H W") / 255)
         context_action.append(action)
         action = action[0]
 
@@ -81,7 +85,7 @@ for step in tqdm(steps):
         if done | truncated:
             final_rewards.append(sum_reward)
             sum_reward = 0
-            if len(final_rewards) == config.test.num_episode:
+            if len(final_rewards) == config.test.num_episodes:
                 break
 
         sum_reward += reward
