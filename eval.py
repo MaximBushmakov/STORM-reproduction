@@ -40,13 +40,13 @@ for step in tqdm(steps):
         with torch.no_grad():
             if len(context_action) == 0:
                 action = env.action_space.sample()
-            else:
+            elif len(context_action) == 1:
                 context_latent = world_model.encode_obs(torch.cat(list(context_obs), dim=1))
-                model_context_action = torch.Tensor(np.stack(list(context_action), axis=1))
+                model_context_action = torch.from_numpy(np.stack(list(context_action), axis=1)).to(config.device)
                 prior_flattened_sample, last_dist_feat = world_model.calc_last_dist_feat(context_latent, model_context_action)
                 action = agent.sample_as_env_action(torch.cat([prior_flattened_sample, last_dist_feat], dim=-1))
 
-        context_obs.append(rearrange(torch.Tensor(obs), "B H W C -> B 1 C H W")/255)
+        context_obs.append(rearrange(torch.from_numpy(obs).to(config.device), "B H W C -> B 1 C H W")/255)
         context_action.append(action)
 
         obs, reward, done, truncated, info = env.step(action)

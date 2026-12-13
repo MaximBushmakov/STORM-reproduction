@@ -70,12 +70,16 @@ class ActorCriticAgent(nn.Module):
         self.scaler = torch.amp.GradScaler()
         
 
+    @torch.no_grad()
+    def sample(self, latent):
+        self.eval()
+        logits = self.actor(latent)
+        dist = distributions.Categorical(logits=logits)
+        action = dist.sample()
+        return action
+
     def sample_as_env_action(self, latent):
-        with torch.no_grad():
-            self.eval()
-            logits = self.actor(latent)
-            dist = distributions.Categorical(logits=logits)
-            action = dist.sample()
+        action = self.sample(latent)
         return action.detach().cpu().squeeze(-1).numpy()
 
 
@@ -131,11 +135,8 @@ class ActorCriticAgent(nn.Module):
         loss = policy_loss + value_loss + slow_value_regularization_loss - self.entropy * entropy_loss
 
         # gradient descent
-        self.scaler.scale(loss).backward()
-        self.scaler.unscale_(self.optimizer)  # for clip grad
         torch.nn.utils.clip_grad_norm_(self.parameters(), max_norm = self.grad_norm_clip)
-        self.scaler.step(self.optimizer)
-        self.scaler.update()
+        self.optimizer.step()
         self.optimizer.zero_grad(set_to_none = True)
 
 

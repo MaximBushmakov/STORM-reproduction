@@ -4,4 +4,5 @@
 4. All data is bfloat16, remove autocast
 5. Train on TPU
 6. MultiHeadAttention from torch
-7. One env for eval
+7. Remove scaling
+8. One env for eval

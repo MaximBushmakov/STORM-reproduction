@@ -29,18 +29,19 @@ class AttentionBlockKVCache(nn.Module):
 
     def __init__(self, feat_dim, hidden_dim, num_heads, dropout, layer_norm_eps):
         super().__init__()
+        self.causal_mask = nn.Transformer.generate_square_subsequent_mask(feat_dim)
         self.mha = nn.MultiheadAttention(embed_dim = feat_dim, num_heads = num_heads, dropout = dropout, bias = False, batch_first = True)
         self.pos_ffn = self.PositionwiseFeedForward(feat_dim, hidden_dim, dropout = dropout, layer_norm_eps=layer_norm_eps)
 
     def forward(self, q):
-        output, attn = self.mha(q, q, q, attn_mask = nn.Transformer.generate_square_subsequent_mask(hidden_dim), is_causal = True, need_weights = False)
+        output = self.mha(q, q, q, attn_mask = self.causal_mask, is_causal = True, need_weights = False)[0]
         output = self.pos_ffn(output)
-        return output, attn
+        return output
     
     def forward_kv(self, q, kv):
-        output, attn = self.mha.forward() (q, kv, kv, need_weights = False)
+        output = self.mha(q, kv, kv, need_weights = False)[0]
         output = self.pos_ffn(output)
-        return output, attn
+        return output
 
 
 class StochasticTransformerKVCache(nn.Module):
@@ -215,9 +216,10 @@ class DistHead(nn.Module):
 
     # uniform noise mixing
     def unimix(self, logits):
-        probs = F.softmax(logits, dim = -1)
+        target_dtype = logits.dtype
+        probs = F.softmax(logits.to(torch.float32), dim = -1)
         mixed_probs = self.mixing_ratio * torch.ones_like(probs) / probs.shape[-1] + (1 - self.mixing_ratio) * probs
-        logits = torch.log(mixed_probs)
+        logits = torch.log(mixed_probs).to(target_dtype)
         return logits
 
     def forward_post(self, x):
@@ -289,14 +291,15 @@ class CategoricalKLDivLossWithFreeBits(nn.Module):
         self.free_bits = config.kl_free_bits
 
     def forward(self, p_logits, q_logits):
-        p_dist = OneHotCategorical(logits=p_logits)
-        q_dist = OneHotCategorical(logits=q_logits)
+        target_dtype = p_logits.dtype
+        p_dist = OneHotCategorical(logits=p_logits.to(torch.float32))
+        q_dist = OneHotCategorical(logits=q_logits.to(torch.float32))
         kl_div = torch.distributions.kl.kl_divergence(p_dist, q_dist)
         kl_div = reduce(kl_div, "B L D -> B L", "sum")
         kl_div = kl_div.mean()
         real_kl_div = kl_div
         kl_div = torch.max(torch.ones_like(kl_div) * self.free_bits, kl_div)
-        return kl_div, real_kl_div
+        return kl_div.to(target_dtype), real_kl_div.to(target_dtype)
 
 
 class WorldModel(nn.Module):
@@ -332,14 +335,15 @@ class WorldModel(nn.Module):
         self.symlog_twohot_loss_func = SymLogTwoHotLoss(config.reward)
         self.categorical_kl_div_loss = CategoricalKLDivLossWithFreeBits(config)
         self.optimizer = torch.optim.Adam(self.parameters(), lr = config.lr)
-        self.scaler = torch.amp.GradScaler()
     
     def straight_throught_gradient(self, logits):
-        dist = OneHotCategorical(logits = logits)
+        dist = OneHotCategorical(logits = logits, validate_args = False)
         sample = dist.sample() + dist.probs - dist.probs.detach()
         return sample
 
     def encode_obs(self, obs):
+        if (len(obs.shape) == 4):
+            obs = obs.unsqueeze(0)
         embedding = self.encoder(obs)
         post_logits = self.dist_head.forward_post(embedding)
         sample = self.straight_throught_gradient(post_logits)
@@ -436,7 +440,7 @@ class WorldModel(nn.Module):
         # env loss
         reconstruction_loss = self.mse_loss_func(obs_hat, obs)
         reward_loss = self.symlog_twohot_loss_func(reward_hat, reward)
-        termination_loss = self.bce_with_logits_loss_func(termination_hat, termination)
+        termination_loss = self.bce_with_logits_loss_func(termination_hat.to(torch.float32), termination.to(torch.float32))
         # dyn-rep loss
         dynamics_loss, dynamics_real_kl_div = self.categorical_kl_div_loss(post_logits[:, 1:].detach(), prior_logits[:, :-1])
         representation_loss, representation_real_kl_div = self.categorical_kl_div_loss(post_logits[:, 1:], prior_logits[:, :-1].detach())
@@ -445,11 +449,9 @@ class WorldModel(nn.Module):
             self.dynamics_loss_coef * dynamics_loss + self.representation_loss_coef * representation_loss)
 
         # gradient descent
-        self.scaler.scale(total_loss).backward()
-        self.scaler.unscale_(self.optimizer)  # for clip grad
+        total_loss.backward()
         torch.nn.utils.clip_grad_norm_(self.parameters(), max_norm = self.grad_norm_clip)
-        self.scaler.step(self.optimizer)
-        self.scaler.update()
+        self.optimizer.step()
         self.optimizer.zero_grad(set_to_none = True)
 
         if logger is not None:

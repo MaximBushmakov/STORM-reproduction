@@ -30,7 +30,7 @@ class ReplayBuffer():
 
         state = {}
         for name, array in self.state.items():
-            state[name] = torch.stack([array[i : i + length] for i in ind], dim = 0)
+            state[name] = torch.stack([array[i : i + length] for i in ind], dim = 0).to(torch.get_default_dtype())
 
         obs = rearrange(obs, "B T H W C -> B T C H W")
 

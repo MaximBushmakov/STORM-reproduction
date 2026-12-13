@@ -82,18 +82,19 @@ context_action = deque(maxlen=16)
 for total_steps in tqdm.trange(config.train.warmup_steps, config.train.max_steps):
     # sample
     if len(context_action) == 0:
-        action = env.action_space.sample()
+        action = np.array((env.action_space.sample(),))
     else:
         world_model.eval()
         agent.eval()
         with torch.no_grad():
             context_latent = world_model.encode_obs(torch.cat(list(context_obs), dim = 1))
-            model_context_action = torch.Tensor(np.stack(list(context_action), axis = 1))
+            model_context_action = torch.from_numpy(np.stack(list(context_action), axis = 1)).to(config.device)
             prior_flattened_sample, last_dist_feat = world_model.calc_last_dist_feat(context_latent, model_context_action)
             action = agent.sample_as_env_action(torch.cat([prior_flattened_sample, last_dist_feat], dim = -1))
 
-    context_obs.append(rearrange(torch.Tensor(current_obs), "H W C -> 1 C H W") / 255)
+    context_obs.append(rearrange(torch.tensor(current_obs).to(config.device), "H W C -> 1 1 C H W") / 255)
     context_action.append(action)
+    action = action[0]
         
     obs, reward, done, truncated, info = env.step(action)
     sum_reward += reward
