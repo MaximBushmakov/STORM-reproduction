@@ -27,7 +27,7 @@ class AttentionBlockKVCache(nn.Module):
         def forward(self, x):
             return self.layer_norm(x + self.backbone(x))
 
-    def __init__(self, feat_dim, hidden_dim, num_heads, dropout):
+    def __init__(self, feat_dim, hidden_dim, num_heads, dropout, layer_norm_eps):
         super().__init__()
         self.mha = nn.MultiheadAttention(embed_dim = feat_dim, num_heads = num_heads, dropout = dropout, bias = False, batch_first = True)
         self.pos_ffn = self.PositionwiseFeedForward(feat_dim, hidden_dim, dropout = dropout, layer_norm_eps=layer_norm_eps)
@@ -99,7 +99,7 @@ class StochasticTransformerKVCache(nn.Module):
         self.layer_norm = nn.LayerNorm(hidden_dim, eps=config.layer_norm_eps)
     
     def forward(self, samples, action):
-        action = F.one_hot(action.long(), self.action_dim).float()
+        action = F.one_hot(action.long(), self.action_dim).to(samples.dtype)
         feats = self.stem(torch.cat([samples, action], dim=-1))
         feats = self.position_encoding(feats)
         feats = self.layer_norm(feats)
@@ -115,7 +115,7 @@ class StochasticTransformerKVCache(nn.Module):
             self.kv_cache_list.append(torch.zeros((batch_size, 0, self.hidden_dim)))
 
     def forward_with_kv_cache(self, samples, action):
-        action = F.one_hot(action.long(), self.action_dim).float()
+        action = F.one_hot(action.long(), self.action_dim).to(samples.dtype)
         feats = self.stem(torch.cat([samples, action], dim=-1))
         feats = self.position_encoding.forward_with_position(feats, position=self.kv_cache_list[0].shape[1])
         feats = self.layer_norm(feats)

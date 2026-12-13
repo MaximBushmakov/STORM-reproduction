@@ -113,6 +113,7 @@ for total_steps in tqdm.trange(config.train.warmup_steps, config.train.max_steps
 
     # train world model
     obs, action, reward, termination = replay_buffer.sample(config.train.batch.size, config.train.batch.length)
+    obs = obs.to(config.dtype)
     world_model.update(obs, action, reward, termination, logger=logger)
 
     # train agent

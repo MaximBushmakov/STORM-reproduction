@@ -26,7 +26,7 @@ class ReplayBuffer():
     def sample(self, batch_size, length):
         ind = torch.randint(0, self.length + 1 - length, size = (batch_size,))
 
-        obs = torch.stack([self.obs[i : i + length] for i in ind], dim = 0).float() / 255
+        obs = torch.stack([self.obs[i : i + length] for i in ind], dim = 0).to(torch.get_default_dtype()) / 255
 
         state = {}
         for name, array in self.state.items():
@@ -40,8 +40,8 @@ class ReplayBuffer():
         self.head = (self.head + 1) % self.size
         
         self.obs[self.head] = torch.from_numpy(obs)
-        self.state['action'][self.head] = torch.from_numpy(action)
-        self.state['reward'][self.head] = torch.from_numpy(reward)
-        self.state['termination'][self.head] = torch.from_numpy(termination)
+        self.state['action'][self.head] = action
+        self.state['reward'][self.head] = reward
+        self.state['termination'][self.head] = termination
 
         self.length += self.length < self.size
